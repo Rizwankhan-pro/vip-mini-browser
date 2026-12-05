@@ -47,11 +47,15 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(4, 8, 4, 12)
         }
+        title.setOnLongClickListener {
+            showAdminLogin()
+            true
+        }
         page.addView(title)
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         address = EditText(this).apply {
             hint = "Enter website link"
-            setSingleLine(true)
+            singleLine = true
             textSize = 14f
             setTextColor(Color.BLACK)
             setHintTextColor(Color.GRAY)
@@ -77,8 +81,6 @@ class MainActivity : Activity() {
         control("RELOAD") { web.reload() }
         control("BOOKMARKS") { showBookmarks() }
         page.addView(controls)
-        web = WebView(this)
-        page.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
         bookmarkButton = Button(this).apply {
             text = "★  CONTINUE BOOKMARK"
             textSize = 14f
@@ -87,6 +89,8 @@ class MainActivity : Activity() {
             setOnClickListener { chooseBookmarkAction() }
         }
         page.addView(bookmarkButton, LinearLayout.LayoutParams(-1, 52))
+        web = WebView(this)
+        page.addView(web, LinearLayout.LayoutParams(-1, 0, 1f))
         status = TextView(this).apply {
             text = "Shared bookmarks will appear here when database is configured."
             textSize = 10f
@@ -94,18 +98,26 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         page.addView(status)
-        val admin = Button(this).apply {
-            text = "ADMIN PAGE"
-            setOnClickListener { showAdminLogin() }
-        }
-        page.addView(admin)
         setContentView(page)
+        page.setOnApplyWindowInsetsListener { view, insets ->
+            val topInset = insets.systemWindowInsetTop
+            val bottomInset = insets.systemWindowInsetBottom
+            view.setPadding(12, 8 + topInset, 12, 8 + bottomInset)
+            insets
+        }
+        page.requestApplyInsets()
     }
 
     private fun configureWebView() {
+        web.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        web.overScrollMode = View.OVER_SCROLL_NEVER
+        web.scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.loadsImagesAutomatically = true
+        web.settings.cacheMode = WebSettings.LOAD_DEFAULT
+        web.settings.useWideViewPort = true
+        web.settings.loadWithOverviewMode = true
         web.settings.allowFileAccess = false
         web.settings.allowContentAccess = false
         web.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
