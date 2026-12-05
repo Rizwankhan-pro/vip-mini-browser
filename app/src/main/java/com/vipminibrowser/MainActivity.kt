@@ -11,7 +11,6 @@ import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.webkit.*
@@ -25,19 +24,27 @@ class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var address: EditText
     private lateinit var status: TextView
-    private lateinit var bookmarkButton: Button
+    private lateinit var bookmarkButton: TextView
     private val bookmarks = mutableListOf<Bookmark>()
     private val dbUrl = "" // Configure Firebase Realtime Database URL to enable cross-device sync.
     private val adminPin = "8710"
 
     data class Bookmark(val name: String, val url: String, val code: String)
 
-    // Helper function to convert dp to pixels accurately on all screens
     private fun Int.dp(): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP, this.toFloat(), resources.displayMetrics
     ).toInt()
 
-    // Helper to create rounded rectangles programmatically
+    private fun getStatusBarHeight(): Int {
+        val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else 36.dp()
+    }
+
+    private fun getNavigationBarHeight(): Int {
+        val resourceId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        return if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else 48.dp()
+    }
+
     private fun roundedBg(
         fillColor: Int,
         radiusDp: Float,
@@ -54,7 +61,6 @@ class MainActivity : Activity() {
         }
     }
 
-    // Helper for top-only rounded corners (White main card)
     private fun topRoundedBg(fillColor: Int, radiusDp: Float): GradientDrawable {
         val r = radiusDp * resources.displayMetrics.density
         return GradientDrawable().apply {
@@ -66,7 +72,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        @Suppress("DEPRECATION")
         window.statusBarColor = Color.rgb(10, 16, 32)
+        @Suppress("DEPRECATION")
         window.navigationBarColor = Color.rgb(10, 16, 32)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         buildUi()
@@ -78,35 +86,20 @@ class MainActivity : Activity() {
         val darkNavy = Color.rgb(10, 16, 32)
         val primaryBlue = Color.rgb(37, 99, 235)
 
+        val topSafePad = getStatusBarHeight() + 6.dp()
+        val bottomSafePad = getNavigationBarHeight() + 6.dp()
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(darkNavy)
-        }
-
-        // Handle status bar & navigation bar insets safely
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
-            root.setOnApplyWindowInsetsListener { v, insets ->
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    val sysBars = insets.getInsets(WindowInsets.Type.systemBars())
-                    v.setPadding(sysBars.left, sysBars.top, sysBars.right, sysBars.bottom)
-                } else {
-                    @Suppress("DEPRECATION")
-                    v.setPadding(
-                        insets.systemWindowInsetLeft,
-                        insets.systemWindowInsetTop,
-                        insets.systemWindowInsetRight,
-                        insets.systemWindowInsetBottom
-                    )
-                }
-                insets
-            }
+            setPadding(0, topSafePad, 0, bottomSafePad)
         }
 
         // 1. TOP HEADER BAR (← | VIP MINI BROWSER | ADMIN)
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(12.dp(), 6.dp(), 12.dp(), 6.dp())
+            setPadding(12.dp(), 4.dp(), 12.dp(), 8.dp())
         }
 
         val backButton = TextView(this).apply {
@@ -123,7 +116,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        topBar.addView(backButton, LinearLayout.LayoutParams(40.dp(), 40.dp()))
+        topBar.addView(backButton, LinearLayout.LayoutParams(42.dp(), 42.dp()))
 
         val title = TextView(this).apply {
             text = "VIP MINI BROWSER"
@@ -142,17 +135,17 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(8.dp(), 6.dp(), 8.dp(), 6.dp())
+            setPadding(10.dp(), 8.dp(), 10.dp(), 8.dp())
             setOnClickListener { showAdminLogin() }
         }
-        topBar.addView(adminButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 40.dp()))
+        topBar.addView(adminButton, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, 42.dp()))
         root.addView(topBar, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         // 2. PILL SEARCH BAR WITH EMBEDDED BLUE 'GO' BUTTON
         val searchContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = roundedBg(Color.WHITE, 26f)
+            background = roundedBg(Color.WHITE, 25f)
             setPadding(16.dp(), 4.dp(), 5.dp(), 4.dp())
         }
 
@@ -163,6 +156,7 @@ class MainActivity : Activity() {
             setTextColor(Color.BLACK)
             setHintTextColor(Color.GRAY)
             background = null
+            setPadding(0, 0, 8.dp(), 0)
             inputType = InputType.TYPE_TEXT_VARIATION_URI
             imeOptions = EditorInfo.IME_ACTION_GO
             setOnEditorActionListener { _, action, _ ->
@@ -172,21 +166,22 @@ class MainActivity : Activity() {
                 } else false
             }
         }
-        searchContainer.addView(address, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        searchContainer.addView(address, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
 
-        val go = Button(this).apply {
+        // TextView used as button so default Android button minHeight/padding never clips the text
+        val go = TextView(this).apply {
             text = "GO"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
             background = roundedBg(primaryBlue, 20f)
-            stateListAnimator = null
             setOnClickListener { openAddress() }
         }
-        searchContainer.addView(go, LinearLayout.LayoutParams(68.dp(), 36.dp()))
+        searchContainer.addView(go, LinearLayout.LayoutParams(66.dp(), 36.dp()))
 
         val searchParams = LinearLayout.LayoutParams(-1, 46.dp()).apply {
-            setMargins(16.dp(), 6.dp(), 16.dp(), 10.dp())
+            setMargins(16.dp(), 4.dp(), 16.dp(), 10.dp())
         }
         root.addView(searchContainer, searchParams)
 
@@ -224,16 +219,14 @@ class MainActivity : Activity() {
         // 4. OVERLAPPING FLOATING BUTTON + WHITE ROUNDED CONTAINER
         val contentWrapper = FrameLayout(this)
 
-        // White rounded sheet background starting slightly below the top of the floating button
         val whiteSheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = topRoundedBg(Color.WHITE, 24f)
             setPadding(14.dp(), 28.dp(), 14.dp(), 14.dp())
         }
 
-        // Inner elevated WebView card
         val webCard = FrameLayout(this).apply {
-            background = roundedBg(Color.WHITE, 16f, Color.rgb(235, 238, 245), 1)
+            background = roundedBg(Color.WHITE, 16f, Color.rgb(230, 235, 242), 1)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 elevation = 4.dp().toFloat()
                 clipToOutline = true
@@ -249,16 +242,17 @@ class MainActivity : Activity() {
         whiteSheet.addView(webCard, LinearLayout.LayoutParams(-1, -1))
 
         val sheetParams = FrameLayout.LayoutParams(-1, -1).apply {
-            topMargin = 20.dp() // Leaves space at top for floating button overlap
+            topMargin = 20.dp()
         }
         contentWrapper.addView(whiteSheet, sheetParams)
 
-        // Floating Pill Button ("CONTINUE BOOKMARK")
-        bookmarkButton = Button(this).apply {
+        // Floating Pill Button ("CONTINUE BOOKMARK") using TextView for clean centering
+        bookmarkButton = TextView(this).apply {
             text = "CONTINUE BOOKMARK  🔖"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
             background = roundedBg(primaryBlue, 22f)
             setPadding(22.dp(), 0, 22.dp(), 0)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -268,7 +262,7 @@ class MainActivity : Activity() {
         }
         val btnParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,
-            42.dp(),
+            40.dp(),
             Gravity.TOP or Gravity.CENTER_HORIZONTAL
         )
         contentWrapper.addView(bookmarkButton, btnParams)
@@ -282,7 +276,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(180, 190, 210))
             setBackgroundColor(darkNavy)
             gravity = Gravity.CENTER
-            setPadding(8.dp(), 6.dp(), 8.dp(), 6.dp())
+            setPadding(8.dp(), 6.dp(), 8.dp(), 4.dp())
         }
         root.addView(status, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
 
