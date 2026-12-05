@@ -44,19 +44,44 @@ class MainActivity : Activity() {
             clipToPadding = false
         }
 
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val backButton = ImageButton(this).apply {
+            setImageResource(android.R.drawable.ic_media_previous)
+            contentDescription = "Back"
+            setColorFilter(Color.WHITE)
+            setBackgroundColor(Color.TRANSPARENT)
+            setOnClickListener {
+                if (::web.isInitialized && web.canGoBack()) {
+                    web.goBack()
+                } else {
+                    finish()
+                }
+            }
+        }
+        topBar.addView(backButton, LinearLayout.LayoutParams(48, 44))
+
         val title = TextView(this).apply {
             text = "VIP MINI BROWSER"
-            textSize = 20f
+            textSize = 19f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(4, 4, 4, 8)
+            setPadding(2, 4, 2, 8)
         }
-        // Admin entry is hidden: only a long-press on the title opens PIN login.
-        title.setOnLongClickListener {
-            showAdminLogin()
-            true
+        topBar.addView(title, LinearLayout.LayoutParams(0, 44, 1f))
+
+        val adminButton = Button(this).apply {
+            text = "ADMIN"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.TRANSPARENT)
+            setOnClickListener { showAdminLogin() }
         }
-        page.addView(title, LinearLayout.LayoutParams(-1, 44))
+        topBar.addView(adminButton, LinearLayout.LayoutParams(76, 44))
+        page.addView(topBar, LinearLayout.LayoutParams(-1, 48))
 
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
