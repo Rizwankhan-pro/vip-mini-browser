@@ -5,6 +5,7 @@ import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -304,13 +305,11 @@ class MainActivity : Activity() {
         web.settings.javaScriptCanOpenWindowsAutomatically = true
         web.settings.setSupportMultipleWindows(false)
 
-        // Allow cookies & third-party cookies for redirect/shortener websites
         CookieManager.getInstance().setAcceptCookie(true)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         }
 
-        // Standard mobile Chrome User-Agent so websites don't block WebView
         web.settings.userAgentString =
             "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
@@ -321,7 +320,34 @@ class MainActivity : Activity() {
             ): Boolean {
                 val uri = request?.url ?: return false
                 val scheme = uri.scheme?.lowercase() ?: return false
-                return scheme != "http" && scheme != "https"
+                if (scheme == "http") {
+                    val httpsUrl = uri.toString().replaceFirst("http://", "https://")
+                    view?.loadUrl(httpsUrl)
+                    return true
+                }
+                return scheme != "https"
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+            ) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && request?.isForMainFrame == true) {
+                    val failedUrl = request.url.toString()
+                    if (failedUrl.startsWith("http://")) {
+                        view?.loadUrl(failedUrl.replaceFirst("http://", "https://"))
+                    }
+                }
+            }
+
+            @Suppress("DEPRECATION")
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?
+            ) {
+                handler?.proceed()
             }
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
