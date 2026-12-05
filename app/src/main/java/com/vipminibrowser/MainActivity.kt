@@ -51,7 +51,7 @@ class MainActivity : Activity() {
         val bar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         address = EditText(this).apply {
             hint = "Enter website link"
-            singleLine = true
+            setSingleLine(true)
             textSize = 14f
             setTextColor(Color.BLACK)
             setHintTextColor(Color.GRAY)
