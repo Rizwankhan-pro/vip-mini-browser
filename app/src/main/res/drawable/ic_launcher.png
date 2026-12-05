@@ -7,7 +7,7 @@
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
         android:theme="@style/AppTheme"
-        android:label="VIP MINI BROWSER"
+        android:label="VIP BYPASS"
         android:usesCleartextTraffic="true">
 
         <activity
