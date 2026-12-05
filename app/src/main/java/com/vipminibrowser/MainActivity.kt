@@ -47,11 +47,13 @@ class MainActivity : Activity() {
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 4, 0, 4)
         }
 
         val backButton = TextView(this).apply {
-            text = "‹"
-            textSize = 42f
+            text = "←"
+            textSize = 30f
+            includeFontPadding = true
             contentDescription = "Back"
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -63,26 +65,30 @@ class MainActivity : Activity() {
                 }
             }
         }
-        topBar.addView(backButton, LinearLayout.LayoutParams(48, 44))
+        topBar.addView(backButton, LinearLayout.LayoutParams(52, 52))
 
         val title = TextView(this).apply {
             text = "VIP MINI BROWSER"
-            textSize = 19f
+            textSize = 18f
+            includeFontPadding = true
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(2, 4, 2, 8)
+            maxLines = 1
+            setPadding(2, 0, 2, 0)
         }
-        topBar.addView(title, LinearLayout.LayoutParams(0, 44, 1f))
+        topBar.addView(title, LinearLayout.LayoutParams(0, 52, 1f))
 
         val adminButton = Button(this).apply {
             text = "ADMIN"
             textSize = 12f
+            isAllCaps = true
+            includeFontPadding = true
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.TRANSPARENT)
             setOnClickListener { showAdminLogin() }
         }
-        topBar.addView(adminButton, LinearLayout.LayoutParams(76, 44))
-        page.addView(topBar, LinearLayout.LayoutParams(-1, 48))
+        topBar.addView(adminButton, LinearLayout.LayoutParams(76, 52))
+        page.addView(topBar, LinearLayout.LayoutParams(-1, 60))
 
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
