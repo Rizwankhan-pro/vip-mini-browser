@@ -300,8 +300,19 @@ class MainActivity : Activity() {
         web.settings.loadWithOverviewMode = true
         web.settings.allowFileAccess = false
         web.settings.allowContentAccess = false
-        web.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        web.settings.javaScriptCanOpenWindowsAutomatically = false
+        web.settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+        web.settings.javaScriptCanOpenWindowsAutomatically = true
+        web.settings.setSupportMultipleWindows(false)
+
+        // Allow cookies & third-party cookies for redirect/shortener websites
+        CookieManager.getInstance().setAcceptCookie(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+        }
+
+        // Standard mobile Chrome User-Agent so websites don't block WebView
+        web.settings.userAgentString =
+            "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(
@@ -309,7 +320,15 @@ class MainActivity : Activity() {
                 request: WebResourceRequest?
             ): Boolean {
                 val uri = request?.url ?: return false
-                return uri.scheme != "http" && uri.scheme != "https"
+                val scheme = uri.scheme?.lowercase() ?: return false
+                return scheme != "http" && scheme != "https"
+            }
+
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                if (!url.isNullOrBlank()) {
+                    address.setText(url)
+                }
+                status.text = "Loading..."
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
@@ -331,7 +350,8 @@ class MainActivity : Activity() {
             }
         }
         val parsed = android.net.Uri.parse(value)
-        if (parsed.scheme != "http" && parsed.scheme != "https") {
+        val scheme = parsed.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") {
             Toast.makeText(this, "Only HTTP/HTTPS links are supported", Toast.LENGTH_SHORT).show()
             return
         }
