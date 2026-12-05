@@ -49,11 +49,12 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val backButton = ImageButton(this).apply {
-            setImageResource(android.R.drawable.ic_media_previous)
+        val backButton = TextView(this).apply {
+            text = "‹"
+            textSize = 42f
             contentDescription = "Back"
-            setColorFilter(Color.WHITE)
-            setBackgroundColor(Color.TRANSPARENT)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
             setOnClickListener {
                 if (::web.isInitialized && web.canGoBack()) {
                     web.goBack()
@@ -163,16 +164,6 @@ class MainActivity : Activity() {
 
         // Keep the app content inside the usable screen area, below the status/camera
         // area and above the Android navigation bar.
-        page.setOnApplyWindowInsetsListener { view, insets ->
-            view.setPadding(
-                12,
-                8 + insets.systemWindowInsetTop,
-                12,
-                8 + insets.systemWindowInsetBottom
-            )
-            insets
-        }
-        page.requestApplyInsets()
     }
 
     private fun configureWebView() {
