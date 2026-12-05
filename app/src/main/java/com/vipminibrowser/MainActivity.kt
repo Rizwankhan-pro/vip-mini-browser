@@ -11,11 +11,13 @@ import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.webkit.*
 import android.widget.*
 import org.json.JSONObject
+import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -26,24 +28,14 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var bookmarkButton: TextView
     private val bookmarks = mutableListOf<Bookmark>()
-    private val dbUrl = "" // Configure Firebase Realtime Database URL to enable cross-device sync.
+    private val dbUrl = "https://shallu-a902f-default-rtdb.firebaseio.com"
     private val adminPin = "8710"
 
-    data class Bookmark(val name: String, val url: String, val code: String)
+    data class Bookmark(val id: String, val name: String, val url: String, val code: String)
 
     private fun Int.dp(): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP, this.toFloat(), resources.displayMetrics
     ).toInt()
-
-    private fun getStatusBarHeight(): Int {
-        val resourceId = resources.getIdentifier("status_bar_height", "dimen", "android")
-        return if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else 36.dp()
-    }
-
-    private fun getNavigationBarHeight(): Int {
-        val resourceId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
-        return if (resourceId > 0) resources.getDimensionPixelSize(resourceId) else 48.dp()
-    }
 
     private fun roundedBg(
         fillColor: Int,
@@ -86,20 +78,35 @@ class MainActivity : Activity() {
         val darkNavy = Color.rgb(10, 16, 32)
         val primaryBlue = Color.rgb(37, 99, 235)
 
-        val topSafePad = getStatusBarHeight() + 6.dp()
-        val bottomSafePad = getNavigationBarHeight() + 6.dp()
-
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(darkNavy)
-            setPadding(0, topSafePad, 0, bottomSafePad)
+            fitsSystemWindows = true
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.KITKAT_WATCH) {
+            root.setOnApplyWindowInsetsListener { v, insets ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val sysBars = insets.getInsets(WindowInsets.Type.systemBars())
+                    v.setPadding(sysBars.left, sysBars.top, sysBars.right, sysBars.bottom)
+                } else {
+                    @Suppress("DEPRECATION")
+                    v.setPadding(
+                        insets.systemWindowInsetLeft,
+                        insets.systemWindowInsetTop,
+                        insets.systemWindowInsetRight,
+                        insets.systemWindowInsetBottom
+                    )
+                }
+                insets
+            }
         }
 
         // 1. TOP HEADER BAR (← | VIP MINI BROWSER | ADMIN)
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(12.dp(), 4.dp(), 12.dp(), 8.dp())
+            setPadding(12.dp(), 8.dp(), 12.dp(), 8.dp())
         }
 
         val backButton = TextView(this).apply {
@@ -168,7 +175,6 @@ class MainActivity : Activity() {
         }
         searchContainer.addView(address, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
 
-        // TextView used as button so default Android button minHeight/padding never clips the text
         val go = TextView(this).apply {
             text = "GO"
             textSize = 13f
@@ -213,7 +219,10 @@ class MainActivity : Activity() {
         addSleekControl(true, "Back") { if (web.canGoBack()) web.goBack() }
         addSleekControl(false, "Forward") { if (web.canGoForward()) web.goForward() }
         addSleekControl(false, "Reload") { web.reload() }
-        addSleekControl(false, "Bookmarks") { showBookmarks() }
+        addSleekControl(false, "Bookmarks") {
+            loadSharedBookmarks()
+            showBookmarks()
+        }
         root.addView(controls, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         // 4. OVERLAPPING FLOATING BUTTON + WHITE ROUNDED CONTAINER
@@ -246,7 +255,6 @@ class MainActivity : Activity() {
         }
         contentWrapper.addView(whiteSheet, sheetParams)
 
-        // Floating Pill Button ("CONTINUE BOOKMARK") using TextView for clean centering
         bookmarkButton = TextView(this).apply {
             text = "CONTINUE BOOKMARK  🔖"
             textSize = 13f
@@ -271,12 +279,12 @@ class MainActivity : Activity() {
 
         // 5. BOTTOM STATUS BAR
         status = TextView(this).apply {
-            text = "Shared bookmarks will appear here when database is configured."
+            text = "Syncing shared bookmarks..."
             textSize = 10f
             setTextColor(Color.rgb(180, 190, 210))
             setBackgroundColor(darkNavy)
             gravity = Gravity.CENTER
-            setPadding(8.dp(), 6.dp(), 8.dp(), 4.dp())
+            setPadding(8.dp(), 6.dp(), 8.dp(), 6.dp())
         }
         root.addView(status, LinearLayout.LayoutParams(-1, LinearLayout.LayoutParams.WRAP_CONTENT))
 
@@ -306,7 +314,7 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 address.setText(url ?: "")
-                status.text = "Page loaded"
+                status.text = "Page loaded • Shared bookmarks: ${bookmarks.size}"
             }
         }
         web.webChromeClient = WebChromeClient()
@@ -334,16 +342,18 @@ class MainActivity : Activity() {
         if (bookmarks.isEmpty()) {
             AlertDialog.Builder(this)
                 .setMessage("No shared bookmarks yet. Ask the admin to add bookmarks.")
-                .setPositiveButton("OK", null)
+                .setPositiveButton("Refresh") { _, _ -> loadSharedBookmarks() }
+                .setNegativeButton("OK", null)
                 .show()
             return
         }
         AlertDialog.Builder(this)
-            .setTitle("Shared Bookmarks")
+            .setTitle("Shared Bookmarks (${bookmarks.size})")
             .setItems(bookmarks.map { it.name }.toTypedArray()) { _, which ->
                 val item = bookmarks[which]
                 if (item.url.isNotBlank()) web.loadUrl(item.url)
             }
+            .setNeutralButton("Refresh") { _, _ -> loadSharedBookmarks() }
             .setNegativeButton("Close", null)
             .show()
     }
@@ -355,6 +365,7 @@ class MainActivity : Activity() {
         }
         if (bookmarks.isEmpty()) {
             Toast.makeText(this, "No active bookmarks configured", Toast.LENGTH_SHORT).show()
+            loadSharedBookmarks()
             return
         }
         AlertDialog.Builder(this)
@@ -392,7 +403,7 @@ class MainActivity : Activity() {
             .setView(input)
             .setPositiveButton("Continue") { _, _ ->
                 if (input.text.toString() == adminPin) {
-                    showAdminPanel()
+                    showAdminMenu()
                 } else {
                     Toast.makeText(this, "Incorrect PIN", Toast.LENGTH_SHORT).show()
                 }
@@ -401,7 +412,19 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun showAdminPanel() {
+    private fun showAdminMenu() {
+        val options = arrayOf("Add Shared Bookmark (All Users)", "Delete Shared Bookmark")
+        AlertDialog.Builder(this)
+            .setTitle("Admin Controls")
+            .setItems(options) { _, which ->
+                if (which == 0) showAdminAddPanel()
+                else showAdminDeletePanel()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showAdminAddPanel() {
         val name = EditText(this).apply { hint = "Bookmark name" }
         val url = EditText(this).apply { hint = "Bookmark URL (optional)" }
         val code = EditText(this).apply {
@@ -416,27 +439,107 @@ class MainActivity : Activity() {
             addView(code)
         }
         AlertDialog.Builder(this)
-            .setTitle("Add Bookmark")
+            .setTitle("Add Bookmark For All Users")
             .setView(box)
-            .setPositiveButton("Add") { _, _ ->
-                if (name.text.isNotBlank()) {
-                    bookmarks.add(
-                        Bookmark(
-                            name.text.toString(),
-                            url.text.toString(),
-                            code.text.toString()
-                        )
-                    )
-                    status.text = "Saved locally. Shared database is not configured."
-                    Toast.makeText(
-                        this,
-                        "Added on this device only until database is configured.",
-                        Toast.LENGTH_LONG
-                    ).show()
+            .setPositiveButton("Publish") { _, _ ->
+                val bName = name.text.toString().trim()
+                val bUrl = url.text.toString().trim()
+                val bCode = code.text.toString().trim()
+                if (bName.isNotBlank()) {
+                    pushBookmarkToFirebase(bName, bUrl, bCode)
+                } else {
+                    Toast.makeText(this, "Bookmark name is required", Toast.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton("Cancel", null)
             .show()
+    }
+
+    private fun showAdminDeletePanel() {
+        if (bookmarks.isEmpty()) {
+            Toast.makeText(this, "No bookmarks to delete", Toast.LENGTH_SHORT).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Tap Bookmark to Delete")
+            .setItems(bookmarks.map { it.name }.toTypedArray()) { _, which ->
+                deleteBookmarkFromFirebase(bookmarks[which])
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun pushBookmarkToFirebase(name: String, url: String, code: String) {
+        status.text = "Publishing bookmark..."
+        thread {
+            try {
+                val connection = URL(dbUrl.trimEnd('/') + "/bookmarks.json")
+                    .openConnection() as HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                connection.doOutput = true
+                connection.connectTimeout = 8000
+                connection.readTimeout = 8000
+
+                val payload = JSONObject().apply {
+                    put("name", name)
+                    put("url", url)
+                    put("code", code)
+                }
+
+                OutputStreamWriter(connection.outputStream, "UTF-8").use {
+                    it.write(payload.toString())
+                    it.flush()
+                }
+
+                val responseCode = connection.responseCode
+                connection.disconnect()
+
+                runOnUiThread {
+                    if (responseCode in 200..299) {
+                        Toast.makeText(this, "Published for all users!", Toast.LENGTH_SHORT).show()
+                        loadSharedBookmarks()
+                    } else {
+                        status.text = "Firebase error ($responseCode). Check DB rules."
+                        Toast.makeText(this, "Failed: HTTP $responseCode", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status.text = "Failed to publish bookmark"
+                    Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun deleteBookmarkFromFirebase(bookmark: Bookmark) {
+        if (bookmark.id.isBlank()) return
+        status.text = "Deleting bookmark..."
+        thread {
+            try {
+                val connection = URL(dbUrl.trimEnd('/') + "/bookmarks/${bookmark.id}.json")
+                    .openConnection() as HttpURLConnection
+                connection.requestMethod = "DELETE"
+                connection.connectTimeout = 8000
+                connection.readTimeout = 8000
+                val responseCode = connection.responseCode
+                connection.disconnect()
+
+                runOnUiThread {
+                    if (responseCode in 200..299) {
+                        Toast.makeText(this, "Deleted for all users!", Toast.LENGTH_SHORT).show()
+                        loadSharedBookmarks()
+                    } else {
+                        Toast.makeText(this, "Delete failed: HTTP $responseCode", Toast.LENGTH_LONG).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Error: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     private fun loadSharedBookmarks() {
@@ -447,20 +550,25 @@ class MainActivity : Activity() {
                 connection.connectTimeout = 8000
                 connection.readTimeout = 8000
                 val raw = connection.inputStream.bufferedReader().use { it.readText() }
-                val parsed = JSONObject(raw)
-                val loaded = mutableListOf<Bookmark>()
-                val keys = parsed.keys()
-                while (keys.hasNext()) {
-                    val obj = parsed.getJSONObject(keys.next())
-                    loaded.add(
-                        Bookmark(
-                            obj.optString("name"),
-                            obj.optString("url"),
-                            obj.optString("code")
-                        )
-                    )
-                }
                 connection.disconnect()
+
+                val loaded = mutableListOf<Bookmark>()
+                if (raw.trim() != "null" && raw.trim().startsWith("{")) {
+                    val parsed = JSONObject(raw)
+                    val keys = parsed.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        val obj = parsed.optJSONObject(key) ?: continue
+                        loaded.add(
+                            Bookmark(
+                                id = key,
+                                name = obj.optString("name"),
+                                url = obj.optString("url"),
+                                code = obj.optString("code")
+                            )
+                        )
+                    }
+                }
                 runOnUiThread {
                     bookmarks.clear()
                     bookmarks.addAll(loaded)
